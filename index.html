@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foco — Pomodoro com diário de distrações</title>
+<style>
+  :root{
+    --bg:#14110f;
+    --card:#1e1a17;
+    --card2:#262119;
+    --line:#332c25;
+    --text:#f2ece4;
+    --muted:#9c9188;
+    --accent:#e8734a;
+    --ring-bg:#2e2721;
+    --radius:14px;
+  }
+  body[data-modo="curta"], body[data-modo="longa"]{ --accent:#5fb08a; }
+
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font:16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{ max-width:900px; margin:0 auto; padding:28px 20px 60px; }
+
+  header{ display:flex; align-items:baseline; justify-content:space-between; gap:16px; margin-bottom:24px; flex-wrap:wrap; }
+  h1{ font-size:20px; margin:0; letter-spacing:-.01em; font-weight:600; }
+  h1 em{ font-style:normal; color:var(--accent); }
+  h1 i{ font-style:normal; color:var(--muted); font-weight:400; }
+  .data{ color:var(--muted); font-size:13px; }
+
+  .grid{ display:grid; grid-template-columns:340px 1fr; gap:20px; align-items:start; }
+  @media (max-width:760px){ .grid{ grid-template-columns:1fr; } }
+
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:20px; }
+
+  .modos{ display:flex; gap:6px; background:var(--card2); padding:4px; border-radius:10px; margin-bottom:18px; }
+  .modos button{
+    flex:1; border:0; background:transparent; color:var(--muted);
+    padding:8px 4px; border-radius:7px; font:inherit; font-size:13px; cursor:pointer;
+  }
+  .modos button[aria-pressed="true"]{ background:var(--bg); color:var(--text); }
+
+  .ringbox{ position:relative; width:250px; height:250px; margin:0 auto; }
+  .ringbox svg{ transform:rotate(-90deg); display:block; }
+  .ringbox circle{ fill:none; stroke-width:10; stroke-linecap:round; }
+  .ring-track{ stroke:var(--ring-bg); }
+  .ring-fill{ stroke:var(--accent); transition:stroke-dashoffset .25s linear, stroke .3s; }
+  .tempo{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:2px;
+  }
+  .tempo b{ font-size:52px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-.03em; }
+  .tempo small{ color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.12em; }
+
+  .controles{ display:flex; gap:10px; margin-top:20px; }
+  .controles button{
+    flex:1; padding:12px; border-radius:10px; border:1px solid var(--line);
+    background:var(--card2); color:var(--text); font:inherit; font-size:14px; cursor:pointer;
+  }
+  .controles button:hover{ border-color:#4a3f35; }
+  .controles .primario{ background:var(--accent); border-color:var(--accent); color:#1a120d; font-weight:600; }
+  .controles .primario:hover{ filter:brightness(1.08); }
+
+  .rotulo{ font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin:0 0 10px; }
+  .campo{ display:flex; gap:8px; }
+  .campo input{
+    flex:1; background:var(--card2); border:1px solid var(--line); color:var(--text);
+    padding:12px 14px; border-radius:10px; font:inherit; outline:none;
+  }
+  .campo input:focus{ border-color:var(--accent); }
+  .campo button{
+    background:var(--card2); border:1px solid var(--line); color:var(--muted);
+    padding:0 16px; border-radius:10px; font:inherit; cursor:pointer;
+  }
+  .dica{ color:var(--muted); font-size:12.5px; margin:10px 0 0; }
+
+  ul.lista{ list-style:none; margin:16px 0 0; padding:0; max-height:280px; overflow-y:auto; }
+  ul.lista li{
+    display:flex; align-items:flex-start; gap:10px;
+    padding:9px 0; border-top:1px solid var(--line); font-size:14.5px;
+  }
+  ul.lista li time{ color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; padding-top:2px; min-width:38px; }
+  ul.lista li .txt{ flex:1; }
+  ul.lista li .tag{ font-size:11px; color:var(--muted); border:1px solid var(--line); border-radius:5px; padding:1px 6px; }
+  ul.lista li button{
+    border:0; background:none; color:#5f544a; cursor:pointer; font-size:16px; line-height:1; padding:2px 4px;
+  }
+  ul.lista li button:hover{ color:var(--accent); }
+  .vazio{ color:var(--muted); font-size:14px; margin:16px 0 0; }
+
+  .stats{ display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:20px; }
+  .stat{ background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; }
+  .stat b{ display:block; font-size:26px; font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
+  .stat span{ color:var(--muted); font-size:12px; }
+
+  details{ margin-top:20px; border:1px solid var(--line); border-radius:var(--radius); background:var(--card); }
+  summary{ padding:14px 20px; cursor:pointer; font-size:14px; color:var(--muted); }
+  .ajustes{ padding:0 20px 20px; display:flex; gap:18px; flex-wrap:wrap; align-items:flex-end; }
+  .ajustes label{ font-size:12px; color:var(--muted); display:flex; flex-direction:column; gap:6px; }
+  .ajustes input[type=number]{
+    width:80px; background:var(--card2); border:1px solid var(--line); color:var(--text);
+    padding:8px 10px; border-radius:8px; font:inherit;
+  }
+  .ajustes .check{ flex-direction:row; align-items:center; gap:8px; font-size:13.5px; color:var(--text); padding-bottom:9px; }
+
+  .acoes{ display:flex; gap:10px; margin-top:20px; flex-wrap:wrap; }
+  .acoes button{
+    border:1px solid var(--line); background:var(--card); color:var(--muted);
+    padding:10px 16px; border-radius:10px; font:inherit; font-size:13.5px; cursor:pointer;
+  }
+  .acoes button:hover{ color:var(--text); border-color:#4a3f35; }
+</style>
+</head>
+<body data-modo="foco">
+<div class="wrap">
+
+  <header>
+    <h1>Foco<em>.</em> <i>pomodoro + diário de distrações</i></h1>
+    <div class="data" id="data"></div>
+  </header>
+
+  <div class="grid">
+
+    <section class="card">
+      <div class="modos" role="group" aria-label="Modo">
+        <button data-modo="foco" aria-pressed="true">Foco</button>
+        <button data-modo="curta" aria-pressed="false">Pausa</button>
+        <button data-modo="longa" aria-pressed="false">Pausa longa</button>
+      </div>
+
+      <div class="ringbox">
+        <svg width="250" height="250" viewBox="0 0 250 250" aria-hidden="true">
+          <circle class="ring-track" cx="125" cy="125" r="110"></circle>
+          <circle class="ring-fill" id="ring" cx="125" cy="125" r="110"
+                  stroke-dasharray="691.15" stroke-dashoffset="0"></circle>
+        </svg>
+        <div class="tempo">
+          <b id="relogio">25:00</b>
+          <small id="etiqueta">foco</small>
+        </div>
+      </div>
+
+      <div class="controles">
+        <button class="primario" id="btnPlay">Começar</button>
+        <button id="btnReset">Zerar</button>
+        <button id="btnPular" title="Ir para o próximo bloco">Pular</button>
+      </div>
+    </section>
+
+    <section>
+      <div class="card">
+        <p class="rotulo">Puxou sua atenção? Anote em vez de ir atrás.</p>
+        <form class="campo" id="formDist">
+          <input id="inputDist" placeholder="ex: checar e-mail, responder o grupo, buscar café…"
+                 autocomplete="off" maxlength="140">
+          <button type="submit">Anotar</button>
+        </form>
+        <p class="dica">Enter anota. Espaço (fora do campo) inicia ou pausa o timer.</p>
+
+        <ul class="lista" id="lista"></ul>
+        <p class="vazio" id="vazio">Nenhuma distração anotada hoje. Bom sinal — ou dia curto.</p>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><b id="stPomos">0</b><span>pomodoros hoje</span></div>
+        <div class="stat"><b id="stMin">0</b><span>minutos de foco</span></div>
+        <div class="stat"><b id="stDist">0</b><span>distrações</span></div>
+      </div>
+
+      <div class="acoes">
+        <button id="btnCopiar">Copiar resumo do dia</button>
+        <button id="btnLimpar">Apagar dados de hoje</button>
+      </div>
+    </section>
+  </div>
+
+  <details>
+    <summary>Ajustes</summary>
+    <div class="ajustes">
+      <label>Foco (min)<input type="number" id="cfgFoco" min="1" max="180" step="1"></label>
+      <label>Pausa (min)<input type="number" id="cfgCurta" min="1" max="60" step="1"></label>
+      <label>Pausa longa (min)<input type="number" id="cfgLonga" min="1" max="60" step="1"></label>
+      <label>Ciclos até a longa<input type="number" id="cfgCiclos" min="2" max="12" step="1"></label>
+      <label class="check"><input type="checkbox" id="cfgAuto"> Emendar o próximo bloco sozinho</label>
+      <label class="check"><input type="checkbox" id="cfgSom"> Tocar aviso no fim</label>
+    </div>
+  </details>
+
+</div>
+
+<script>
+"use strict";
+
+const $ = (s) => document.querySelector(s);
+const PADRAO = { foco:25, curta:5, longa:15, ciclos:4, auto:false, som:true };
+const NOMES = { foco:"foco", curta:"pausa", longa:"pausa longa" };
+const CIRC = 2 * Math.PI * 110;
+const dois = (n) => String(n).padStart(2, "0");
+
+/* ---------- armazenamento ---------- */
+function chaveDia(d){
+  d = d || new Date();
+  return dois(d.getFullYear()) + "-" + dois(d.getMonth()+1) + "-" + dois(d.getDate());
+}
+function ler(chave, alt){
+  try { const v = localStorage.getItem(chave); return v ? JSON.parse(v) : alt; }
+  catch(e){ return alt; }
+}
+function gravar(chave, valor){
+  try { localStorage.setItem(chave, JSON.stringify(valor)); } catch(e){}
+}
+
+let cfg = Object.assign({}, PADRAO, ler("foco.cfg", {}));
+const CHAVE_DIA = "foco.dia." + chaveDia();
+let dia = Object.assign({ pomodoros:0, segundosFoco:0, distracoes:[] }, ler(CHAVE_DIA, {}));
+
+const salvarCfg = () => gravar("foco.cfg", cfg);
+const salvarDia = () => gravar(CHAVE_DIA, dia);
+
+/* ---------- estado do timer ---------- */
+const estado = { modo:"foco", restante: cfg.foco * 60, rodando:false, fimEm:null };
+const totalDoModo = () => cfg[estado.modo] * 60;
+
+function definirModo(m){
+  estado.modo = m;
+  estado.rodando = false;
+  estado.fimEm = null;
+  estado.restante = cfg[m] * 60;
+  document.body.dataset.modo = m;
+  desenhar();
+}
+
+function iniciar(){
+  if (estado.rodando) return;
+  if (estado.restante <= 0) estado.restante = totalDoModo();
+  estado.fimEm = Date.now() + estado.restante * 1000;
+  estado.rodando = true;
+  prepararSom();
+  desenhar();
+}
+
+function pausar(){
+  if (!estado.rodando) return;
+  estado.restante = Math.max(0, Math.round((estado.fimEm - Date.now()) / 1000));
+  estado.rodando = false;
+  estado.fimEm = null;
+  desenhar();
+}
+
+function concluir(){
+  estado.rodando = false;
+  estado.fimEm = null;
+  estado.restante = 0;
+  if (cfg.som) tocar();
+
+  let proximo;
+  if (estado.modo === "foco"){
+    dia.pomodoros += 1;
+    dia.segundosFoco += cfg.foco * 60;
+    salvarDia();
+    proximo = (dia.pomodoros % cfg.ciclos === 0) ? "longa" : "curta";
+    avisar("Pomodoro concluído", proximo === "longa" ? "Hora da pausa longa." : "Levanta, respira, alguns minutos.");
+  } else {
+    proximo = "foco";
+    avisar("Pausa encerrada", "De volta ao foco.");
+  }
+
+  definirModo(proximo);
+  if (cfg.auto) iniciar();
+}
+
+setInterval(function(){
+  if (!estado.rodando) return;
+  const rest = Math.max(0, Math.round((estado.fimEm - Date.now()) / 1000));
+  if (rest !== estado.restante){
+    estado.restante = rest;
+    desenhar();
+  }
+  if (rest <= 0) concluir();
+}, 250);
+
+/* ---------- som e notificação ---------- */
+let audio = null;
+function prepararSom(){
+  if (audio) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  try { audio = new Ctx(); } catch(e){}
+}
+function tocar(){
+  prepararSom();
+  if (!audio) return;
+  if (audio.state === "suspended") audio.resume();
+  [0, 0.22, 0.44].forEach(function(atraso, i){
+    const osc = audio.createOscillator();
+    const vol = audio.createGain();
+    osc.type = "sine";
+    osc.frequency.value = (i === 2) ? 660 : 523.25;
+    const t = audio.currentTime + atraso;
+    vol.gain.setValueAtTime(0.0001, t);
+    vol.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+    vol.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    osc.connect(vol).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + 0.2);
+  });
+}
+function avisar(titulo, corpo){
+  try {
+    if (window.Notification && Notification.permission === "granted"){
+      new Notification(titulo, { body: corpo });
+    }
+  } catch(e){}
+}
+
+/* ---------- distrações ---------- */
+function anotar(texto){
+  texto = texto.trim();
+  if (!texto) return;
+  dia.distracoes.push({ hora: new Date().toISOString(), texto: texto, durante: estado.modo });
+  salvarDia();
+  desenhar();
+}
+function apagar(indice){
+  dia.distracoes.splice(indice, 1);
+  salvarDia();
+  desenhar();
+}
+
+/* ---------- desenho ---------- */
+function desenhar(){
+  const total = totalDoModo();
+  const rest = Math.min(estado.restante, total);
+
+  const mmss = dois(Math.floor(rest / 60)) + ":" + dois(rest % 60);
+  $("#relogio").textContent = mmss;
+  $("#etiqueta").textContent = NOMES[estado.modo];
+  $("#ring").style.strokeDashoffset = CIRC * (1 - rest / total);
+
+  document.title = estado.rodando
+    ? mmss + " · " + NOMES[estado.modo]
+    : "Foco — pomodoro";
+
+  $("#btnPlay").textContent = estado.rodando ? "Pausar" : (rest < total ? "Retomar" : "Começar");
+
+  document.querySelectorAll(".modos button").forEach(function(b){
+    b.setAttribute("aria-pressed", String(b.dataset.modo === estado.modo));
+  });
+
+  const lista = $("#lista");
+  lista.innerHTML = "";
+  dia.distracoes.slice().reverse().forEach(function(d, i){
+    const indiceReal = dia.distracoes.length - 1 - i;
+    const h = new Date(d.hora);
+    const li = document.createElement("li");
+
+    const t = document.createElement("time");
+    t.textContent = dois(h.getHours()) + ":" + dois(h.getMinutes());
+
+    const txt = document.createElement("span");
+    txt.className = "txt";
+    txt.textContent = d.texto;
+
+    if (d.durante !== "foco"){
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = "na pausa";
+      txt.append(" ", tag);
+    }
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.title = "Apagar";
+    del.textContent = "×";
+    del.onclick = function(){ apagar(indiceReal); };
+
+    li.append(t, txt, del);
+    lista.append(li);
+  });
+  $("#vazio").style.display = dia.distracoes.length ? "none" : "block";
+
+  $("#stPomos").textContent = dia.pomodoros;
+  $("#stMin").textContent = Math.round(dia.segundosFoco / 60);
+  $("#stDist").textContent = dia.distracoes.length;
+}
+
+/* ---------- resumo ---------- */
+function montarResumo(){
+  const linhas = [
+    "Resumo de foco — " + new Date().toLocaleDateString("pt-BR", { dateStyle:"long" }),
+    "",
+    "Pomodoros: " + dia.pomodoros,
+    "Minutos de foco: " + Math.round(dia.segundosFoco / 60),
+    "Distrações anotadas: " + dia.distracoes.length
+  ];
+  if (dia.distracoes.length){
+    linhas.push("", "O que te puxou pra fora:");
+    dia.distracoes.forEach(function(d){
+      const h = new Date(d.hora);
+      linhas.push("  " + dois(h.getHours()) + ":" + dois(h.getMinutes()) + "  " + d.texto +
+                  (d.durante !== "foco" ? "  (na pausa)" : ""));
+    });
+  }
+  return linhas.join("\n");
+}
+
+/* ---------- eventos ---------- */
+$("#btnPlay").onclick = function(){ estado.rodando ? pausar() : iniciar(); };
+$("#btnReset").onclick = function(){ definirModo(estado.modo); };
+$("#btnPular").onclick = function(){
+  const proximo = (estado.modo === "foco")
+    ? (((dia.pomodoros + 1) % cfg.ciclos === 0) ? "longa" : "curta")
+    : "foco";
+  definirModo(proximo);
+};
+
+document.querySelectorAll(".modos button").forEach(function(b){
+  b.onclick = function(){ definirModo(b.dataset.modo); };
+});
+
+$("#formDist").addEventListener("submit", function(e){
+  e.preventDefault();
+  anotar($("#inputDist").value);
+  $("#inputDist").value = "";
+});
+
+document.addEventListener("keydown", function(e){
+  const digitando = ["INPUT", "TEXTAREA"].indexOf(document.activeElement.tagName) !== -1;
+  if (e.code === "Space" && !digitando){
+    e.preventDefault();
+    estado.rodando ? pausar() : iniciar();
+  }
+});
+
+$("#btnCopiar").onclick = function(){
+  const texto = montarResumo();
+  const btn = $("#btnCopiar");
+  const feito = function(){
+    btn.textContent = "Copiado!";
+    setTimeout(function(){ btn.textContent = "Copiar resumo do dia"; }, 1600);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(texto).then(feito, function(){ window.prompt("Copie o resumo:", texto); });
+  } else {
+    window.prompt("Copie o resumo:", texto);
+  }
+};
+
+$("#btnLimpar").onclick = function(){
+  if (!window.confirm("Apagar os pomodoros e as distrações de hoje?")) return;
+  dia = { pomodoros:0, segundosFoco:0, distracoes:[] };
+  salvarDia();
+  desenhar();
+};
+
+/* ---------- ajustes ---------- */
+const campos = { foco:"#cfgFoco", curta:"#cfgCurta", longa:"#cfgLonga", ciclos:"#cfgCiclos" };
+Object.keys(campos).forEach(function(chave){
+  const el = $(campos[chave]);
+  el.value = cfg[chave];
+  el.onchange = function(){
+    const n = parseInt(el.value, 10);
+    if (isFinite(n) && n > 0){
+      cfg[chave] = n;
+      salvarCfg();
+      if (!estado.rodando) definirModo(estado.modo); else desenhar();
+    } else {
+      el.value = cfg[chave];
+    }
+  };
+});
+
+$("#cfgAuto").checked = cfg.auto;
+$("#cfgAuto").onchange = function(e){ cfg.auto = e.target.checked; salvarCfg(); };
+
+$("#cfgSom").checked = cfg.som;
+$("#cfgSom").onchange = function(e){
+  cfg.som = e.target.checked;
+  salvarCfg();
+  if (cfg.som && window.Notification && Notification.permission === "default"){
+    try { Notification.requestPermission(); } catch(err){}
+  }
+};
+
+/* ---------- partida ---------- */
+$("#data").textContent = new Date().toLocaleDateString("pt-BR", { weekday:"long", day:"numeric", month:"long" });
+desenhar();
+</script>
+</body>
+</html>
